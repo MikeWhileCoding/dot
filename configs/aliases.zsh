@@ -4,6 +4,11 @@
 # Laravel Sail — run from any project directory
 alias sail='sh $([ -f sail ] && echo sail || echo vendor/bin/sail)'
 
+# claude-work — second Claude Code account with its own login/settings/history.
+# Run once to sign in. Keep plain `claude` unset (pointing this at ~/.claude
+# breaks the default login on macOS).
+alias claude-work='CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude'
+
 # devsetup — create a tmux session with lazygit, nvim, claude, and 2 terminals.
 # The session is named after the project (git root, else the given folder);
 # tmux shows that name as the terminal title.

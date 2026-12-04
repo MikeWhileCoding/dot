@@ -6,6 +6,8 @@ MODULE_DESC="claude — Anthropic's Claude Code CLI with powerline statusline"
 
 _claude_npm_pkg="@anthropic-ai/claude-code"
 _claude_registry_url="https://registry.npmjs.org/@anthropic-ai%2Fclaude-code/latest"
+# Second account used by the `claude-work` alias (configs/aliases.zsh).
+_claude_work_dir="${HOME}/.claude-work"
 
 # `claude install` migrates from the npm shim to the native build: it stores
 # the binary under ~/.local/share/claude/versions/<v> and points
@@ -62,10 +64,17 @@ _claude_install_effortless() {
   "$claude" plugin install effortless@effortless || warn "Could not install the effortless plugin"
 }
 
+# Configure both accounts the same way. The default account must run with
+# CLAUDE_CONFIG_DIR unset (setting it to ~/.claude breaks the macOS keychain login).
 _claude_configure() {
+  _claude_configure_dir "${HOME}/.claude"
+  CLAUDE_CONFIG_DIR="$_claude_work_dir" _claude_configure_dir "$_claude_work_dir"
+}
+
+_claude_configure_dir() {
   _claude_install_effortless
 
-  local settings_dir="${HOME}/.claude"
+  local settings_dir="$1"
   local settings_file="${settings_dir}/settings.json"
   mkdir -p "$settings_dir"
 
@@ -86,16 +95,23 @@ def merge(dst, src):
 for fragment in fragments:
     with open(fragment) as f:
         merge(cfg, json.load(f))
+# Same command for both accounts: in ~ (and any folder) ~/.claude/settings.json
+# also loads as *project* settings and overrides the work account's statusLine,
+# so the WORK badge must come from the environment, not from per-account config.
+pl = ("out=$(npx -y @owloops/claude-powerline@latest --style=powerline); "
+      "case \"$CLAUDE_CONFIG_DIR\" in */.claude-work) "
+      "out=\"$(printf '\\033[44;97m WORK \\033[0m ')$out\";; esac; "
+      "printf '%s' \"$out\"")
 cfg['statusLine'] = {
     "type": "command",
-    "command": "npx -y @owloops/claude-powerline@latest --style=powerline"
+    "command": pl
 }
 with open(path, 'w') as f:
     json.dump(cfg, f, indent=2)
     f.write('\n')
 EOF
 
-  success "Claude Code settings configured (claude-powerline, configs/claude/*.json)"
+  success "Claude Code settings configured in ${settings_dir} (claude-powerline, configs/claude/*.json)"
 }
 
 _claude_install_from_npm() {
@@ -164,6 +180,21 @@ module_update() {
   _claude_configure
 }
 
+_claude_status_dir() {
+  local dir="$1" name="${1:t}"
+  if grep -q 'claude-powerline' "${dir}/settings.json" 2>/dev/null; then
+    info "${name} statusLine: claude-powerline (configured)"
+  else
+    warn "${name} statusLine: not configured (run 'dot config claude' to fix)"
+  fi
+
+  if "${DOT_BIN}/claude" plugin list --json 2>/dev/null | grep -q '"effortless@effortless"'; then
+    info "${name} effortless: installed"
+  else
+    warn "${name} effortless: not installed (run 'dot config claude' to fix)"
+  fi
+}
+
 module_status() {
   if [[ -x "${DOT_BIN}/claude" ]]; then
     local version
@@ -174,18 +205,8 @@ module_status() {
       info "claude: ${version} (npm shim — 'dot update claude' will switch to the native build)"
     fi
 
-    local settings="${HOME}/.claude/settings.json"
-    if [[ -f "$settings" ]] && grep -q 'claude-powerline' "$settings" 2>/dev/null; then
-      info "statusLine: claude-powerline (configured)"
-    else
-      warn "statusLine: not configured (run 'dot config claude' to fix)"
-    fi
-
-    if "${DOT_BIN}/claude" plugin list --json 2>/dev/null | grep -q '"effortless@effortless"'; then
-      info "effortless: installed"
-    else
-      warn "effortless: not installed (run 'dot config claude' to fix)"
-    fi
+    _claude_status_dir "${HOME}/.claude"
+    CLAUDE_CONFIG_DIR="$_claude_work_dir" _claude_status_dir "$_claude_work_dir"
   else
     warn "claude is not installed"
   fi
