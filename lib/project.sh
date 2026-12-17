@@ -113,11 +113,15 @@ project_detect() {
   local compose_file
   compose_file="$(_project_compose_file "$root" || true)"
 
-  # 1. Laravel Sail — unambiguous when it is there.
-  if [[ -x "${root}/vendor/bin/sail" ]]; then
+  # 1. Laravel Sail. The binary alone proves nothing (laravel/sail ships as a
+  # dev dependency of every new app), so the compose file must have its service.
+  local sail_service
+  sail_service="$(grep -E '^APP_SERVICE=' "${root}/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d "\"'\r" || true)"
+  if [[ -x "${root}/vendor/bin/sail" && -n "$compose_file" ]] \
+    && grep -qE "^[[:space:]]+[\"']?${sail_service:-laravel.test}[\"']?:" "${root}/${compose_file}"; then
     PROJECT_RUNNER="sail"
     PROJECT_WORKDIR="/var/www/html"
-    PROJECT_SERVICE="$(grep -E '^APP_SERVICE=' "${root}/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"'"'"'' || true)"
+    PROJECT_SERVICE="$sail_service"
     PROJECT_DETECTED_BY="vendor/bin/sail"
     [[ -n "$compose_file" && "$compose_file" != "docker-compose.yml" ]] && PROJECT_COMPOSE_FILE="$compose_file"
     return 0
